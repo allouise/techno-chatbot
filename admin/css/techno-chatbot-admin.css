@@ -87,6 +87,7 @@ body.techno-chatbot_page_techno-chatbot-settings .wrap form[action="options.php"
 .techno-history-msg.admin { background: #4caf50; color: #fff; margin-left: auto; text-align: left; } 
 .techno-history-msg.visitor { background: #fff; border-radius: 10px 10px 10px 0; color: #333; margin-right: auto; }
 .techno-history-msg.system-error { display: block; text-align: center; color: #fff; background: #f00; font-weight: bold; }
+.techno-history-msg a { color: #fff; text-decoration: underline; }
 
 .techno-chathistory-picker{ display:flex; justify-content: space-between; align-items: flex-end; gap: 5px; }
 .techno-chathistory-picker label { width: 40%; }

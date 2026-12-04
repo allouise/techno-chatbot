@@ -2,7 +2,7 @@
 Plugin Name: Techno Chatbot
 Requires at least: 3.0.1
 Tested up to: 7.1.4
-Stable tag: 1.3.0
+Stable tag: 1.3.1
 
 Techno Chatbot is a real-time chatbot and live chat system built as a WordPress plugin by Technodream Webdesign. It allows automated bot responses and seamless transfer to human administrators for live chat.
 
@@ -65,6 +65,10 @@ You can customize the following components:
 * Transfer rules and escalation behavior
 
 == Changelog ==
+= 1.3.1 =
+* Fixed Showing HTML codes in history
+* Fixed Showing wrong span date in history
+
 = 1.3.0 =
 * Test with Wordpress 7.1.4
 * Fixed typing cursor to be always at the bottom
