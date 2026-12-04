@@ -1063,9 +1063,10 @@ class Techno_Chatbot_Admin {
             
             // Re-crawl using core knowledgebase crawl helper
             $result = $this->process_knowledgebase_crawl( $aidb_post_id );
-            if ( ! is_wp_error( $result ) ) {
-                $processed_in_batch++;
+            if ( is_wp_error( $result ) ) {
+                wp_send_json_error( array( 'message' => __( 'Invalid Open AI License', 'techno-chatbot' ) ) );
             }
+            $processed_in_batch++;
         }
 
         $processed_count = min( $paged * $posts_per_page, $total_posts );
@@ -1537,7 +1538,12 @@ class Techno_Chatbot_Admin {
 				update_post_meta( $aidb_post_id, '_page_url', $relative_path );
 				update_post_meta( $aidb_post_id, '_ai_db_postID', $pid );
 				update_post_meta( $aidb_post_id, '_ai_db_type', get_post_type( $pid ) );
-				$this->process_knowledgebase_crawl( $aidb_post_id );
+				
+				$result = $this->process_knowledgebase_crawl( $aidb_post_id );
+				if ( is_wp_error( $result ) ) {
+					wp_delete_post( $aidb_post_id, true );
+					wp_send_json_error( array( 'message' => __( 'Invalid Open AI License', 'techno-chatbot' ) ) );
+				}
 			}
 		}
 

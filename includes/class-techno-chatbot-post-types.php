@@ -1082,6 +1082,7 @@ class Techno_Chatbot_Post_Types {
                             }
                         } else {
                             alert(response.data.message || 'An error occurred during re-crawling.');
+                            $('#techno-recrawl-progress-text').text(response.data.message || 'An error occurred during re-crawling.');
                             $('#techno-manage-recrawl-form input, #techno-multiple-recrawl-btn').prop('disabled', false);
                         }
                     },
@@ -1146,6 +1147,7 @@ class Techno_Chatbot_Post_Types {
                             }
                         } else {
                             alert(response.data.message || 'An error occurred.');
+                            $('#techno-progress-text').text(response.data.message || 'An error occurred.');
                             $('#techno-manage-multiple-form input, #techno-multiple-crawl-btn').prop('disabled', false);
                         }
                     },

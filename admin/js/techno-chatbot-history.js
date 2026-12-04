@@ -209,7 +209,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function visitorHtml(chat) {
         let first = new Date(chat.created_at);
-        let last = new Date(chat.ended_at);
+        let last = chat.ended_at ? new Date(chat.ended_at) : null;
         let span = formatChatSpan(first, last);
         let name = chat.name ? titleCase(chat.name) : `Anon ID: ${chat.session_id.slice(0, 3)}...`;
 
@@ -226,17 +226,34 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function formatChatSpan(first, last) {
+        // If there's no valid end date or it equals epoch 0, just return the start date
+        if (!last || isNaN(last.getTime()) || last.getTime() === 0) {
+            return formatCustomDate(first);
+        }
+
         const same = first.toDateString() === last.toDateString();
+        if (same) return formatCustomDate(first);
+        
+        return formatCustomDate(first) + ' - ' + formatCustomDate(last);
+    }
+
+    function formatCustomDate(date) {
         const options = {
             month: 'short',
             day: 'numeric',
             year: 'numeric',
             hour: 'numeric',
-            minute: '2-digit'
+            minute: '2-digit',
+            hour12: true
         };
+        
+        // This gives something like "Nov 5, 2026, 2:54 PM"
+        let formatted = date.toLocaleString([], options);
+        
+        // Optional: If you want to strictly remove the comma after the year to match "Nov 5 2026, 2:54 PM"
+        formatted = formatted.replace(/,(\s+\d{4},)/, '$1'); 
 
-        if (same) return first.toLocaleString([], options);
-        return first.toLocaleString([], options) + ' - ' + last.toLocaleString([], options);
+        return formatted;
     }
 
     function formatDate(date) {
@@ -258,8 +275,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const div = document.createElement('div');
             div.className = `techno-history-msg ${message.sender}`;
             div.innerHTML = `
-                ${escapeHtml(message.message)}
-                <div class="techno-chatbot-time">${escapeHtml(message.created_at)}</small>
+                ${sanitizeHtml(message.message)}
+                <div class="techno-chatbot-time">${escapeHtml(message.created_at)}</div>
             `;
             messages.appendChild(div);
         });
@@ -270,6 +287,59 @@ document.addEventListener('DOMContentLoaded', () => {
         const div = document.createElement('div');
         div.textContent = str ?? '';
         return div.innerHTML;
+    }
+
+    function sanitizeHtml(str) {
+        if (!str) return '';
+
+        const allowedTags = ['p', 'ol', 'ul', 'li', 'br', 'strong', 'b', 'i', 'u', 'a'];
+        const allowedAttributes = {
+            'a': ['href', 'title', 'target']
+        };
+
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(str, 'text/html');
+
+        function cleanNode(node) {
+            Array.from(node.childNodes).forEach(child => {
+                if (child.nodeType === Node.ELEMENT_NODE) {
+                    const tagName = child.tagName.toLowerCase();
+                    if (allowedTags.includes(tagName)) {
+                        // Filter attributes
+                        Array.from(child.attributes).forEach(attr => {
+                            const attrName = attr.name.toLowerCase();
+                            const validAttrs = allowedAttributes[tagName] || [];
+                            
+                            if (validAttrs.includes(attrName)) {
+                                // Extra protection for hyperlinks: block javascript: and data: URIs
+                                if (tagName === 'a' && attrName === 'href') {
+                                    const val = attr.value.trim().toLowerCase();
+                                    if (val.startsWith('javascript:') || val.startsWith('data:')) {
+                                        child.removeAttribute(attrName);
+                                    }
+                                }
+                            } else {
+                                child.removeAttribute(attrName);
+                            }
+                        });
+                        cleanNode(child);
+                    } else {
+                        // Disallowed tag: unwrap it (keep its text/children, drop the tag)
+                        const fragment = document.createDocumentFragment();
+                        while (child.firstChild) {
+                            fragment.appendChild(child.firstChild);
+                        }
+                        child.replaceWith(fragment);
+                    }
+                } else if (child.nodeType !== Node.TEXT_NODE) {
+                    // Remove non-text/non-element nodes (like comments)
+                    child.remove();
+                }
+            });
+        }
+
+        cleanNode(doc.body);
+        return doc.body.innerHTML;
     }
 
     loadVisitors();
