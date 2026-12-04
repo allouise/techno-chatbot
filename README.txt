@@ -68,6 +68,7 @@ You can customize the following components:
 = 1.3.1 =
 * Fixed Showing HTML codes in history
 * Fixed Showing wrong span date in history
+* Mass Crawl doesnt stop when ai embedding fails
 
 = 1.3.0 =
 * Test with Wordpress 7.1.4
