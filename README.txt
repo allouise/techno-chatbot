@@ -66,7 +66,7 @@ You can customize the following components:
 
 == Changelog ==
 = 1.3.2 =
-
+* Changed send tracker email verbiage
 
 = 1.3.1 =
 * Fixed Showing HTML codes in history
