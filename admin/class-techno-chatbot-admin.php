@@ -1058,26 +1058,101 @@ class Techno_Chatbot_Admin {
         }
 
         $processed_in_batch = 0;
-        foreach ( $post_ids as $aidb_post_id ) {
-            $target_post_id = get_post_meta( $aidb_post_id, '_ai_db_postID', true );
-            
-            // Re-crawl using core knowledgebase crawl helper
-            $result = $this->process_knowledgebase_crawl( $aidb_post_id );
-            if ( is_wp_error( $result ) ) {
-                wp_send_json_error( array( 'message' => __( 'Invalid Open AI License', 'techno-chatbot' ) ) );
-            }
-            $processed_in_batch++;
-        }
+		$skipped_items      = array();
+		$skippable_codes    = array( 'empty_content', 'pdf_read_error', 'empty_pdf', 'invalid_url', 'post_not_found' );
 
-        $processed_count = min( $paged * $posts_per_page, $total_posts );
-        $percent = $total_posts > 0 ? min( round( ( $processed_count / $total_posts ) * 100 ), 100 ) : 100;
-        $has_more = $processed_count < $total_posts;
+		foreach ( $post_ids as $aidb_post_id ) {
+			$target_post_id = (int) get_post_meta( $aidb_post_id, '_ai_db_postID', true );
+			$stored_url     = (string) get_post_meta( $aidb_post_id, '_page_url', true );
+			$source_url     = $stored_url ? home_url( $stored_url ) : '';
+			$source_title   = $target_post_id > 0 ? get_the_title( $target_post_id ) : get_the_title( $aidb_post_id );
 
-        wp_send_json_success( array(
-            'percent'  => $percent,
-            'message'  => sprintf( __( 'Re-crawled %d of %d AI knowledgebase posts...', 'techno-chatbot' ), $processed_count, $total_posts ),
-            'has_more' => $has_more,
-        ) );
+			if ( empty( $source_title ) ) {
+				$source_title = sprintf( __( 'Knowledgebase Item #%d', 'techno-chatbot' ), $aidb_post_id );
+			}
+
+			// Re-crawl using core knowledgebase crawl helper
+			$result = $this->process_knowledgebase_crawl( $aidb_post_id );
+
+			if ( is_wp_error( $result ) ) {
+				$error_code = $result->get_error_code();
+				$raw_error  = $result->get_error_message();
+
+				error_log(
+					sprintf(
+						'Techno Chatbot Batch Recrawl Error [AIDB ID: %d, Target ID: %d, URL: %s, Code: %s]: %s',
+						$aidb_post_id,
+						$target_post_id,
+						$source_url ?: $stored_url,
+						$error_code,
+						$raw_error
+					)
+				);
+
+				// Auto-skip sources with no extractable content / missing source instead of stopping the batch
+				if ( in_array( $error_code, $skippable_codes, true ) ) {
+					$skipped_items[] = array(
+						'aidb_post_id' => $aidb_post_id,
+						'title'        => $source_title,
+						'url'          => $source_url,
+						'reason'       => $raw_error,
+					);
+					continue;
+				}
+
+				// Still stop and surface actual API/license/transport failures
+				$source_label = $source_url
+					? sprintf( '"%s" (%s)', $source_title, $source_url )
+					: sprintf( '"%s" (ID #%d)', $source_title, $aidb_post_id );
+
+				wp_send_json_error( array(
+					'message'      => sprintf(
+						__( 'Error while processing %s: %s', 'techno-chatbot' ),
+						$source_label,
+						$raw_error
+					),
+					'code'         => $error_code,
+					'aidb_post_id' => $aidb_post_id,
+					'page_url'     => $source_url,
+				) );
+			}
+
+			$processed_in_batch++;
+		}
+
+		$processed_count = min( $paged * $posts_per_page, $total_posts );
+		$percent         = $total_posts > 0 ? min( round( ( $processed_count / $total_posts ) * 100 ), 100 ) : 100;
+		$has_more        = $processed_count < $total_posts;
+
+		$message = sprintf(
+			__( 'Re-crawled %d of %d AI knowledgebase posts...', 'techno-chatbot' ),
+			$processed_count,
+			$total_posts
+		);
+
+		if ( ! empty( $skipped_items ) ) {
+			$skipped_names = array_map(
+				function ( $item ) {
+					return ! empty( $item['url'] )
+						? sprintf( '%s (%s)', $item['title'], $item['url'] )
+						: $item['title'];
+				},
+				$skipped_items
+			);
+
+			$message .= ' ' . sprintf(
+				__( 'Skipped %d with no extractable content: %s. Consider removing them from the AI Knowledgebase.', 'techno-chatbot' ),
+				count( $skipped_items ),
+				implode( ', ', $skipped_names )
+			);
+		}
+
+		wp_send_json_success( array(
+			'percent'  => $percent,
+			'message'  => $message,
+			'has_more' => $has_more,
+			'skipped'  => $skipped_items,
+		) );
     }
 
 	/**
@@ -1148,6 +1223,7 @@ class Techno_Chatbot_Admin {
 			} else {
 				$response = wp_remote_get( $url, [
 					'timeout'    => 20,
+					'sslverify'  => false,
 					'user-agent' => 'TechnoChatbotCrawler/1.0',
 				] );
 				if ( is_wp_error( $response ) ) {
@@ -1441,7 +1517,8 @@ class Techno_Chatbot_Admin {
 					'model' => 'text-embedding-3-small',
 					'input' => $chunks
 				]),
-				'timeout' => 60
+				'timeout' => 60,
+				'sslverify'  => false,
 			]
 		);
 
@@ -1507,7 +1584,10 @@ class Techno_Chatbot_Admin {
         }
 
 		$batch_duplicates = 0;
-        foreach ( $post_ids as $pid ) {
+		$batch_skipped    = array();
+		$skippable_codes  = array( 'empty_content', 'pdf_read_error', 'empty_pdf', 'invalid_url', 'post_not_found' );
+
+		foreach ( $post_ids as $pid ) {
 			$existing = get_posts( array(
 				'post_type'   => 'techno_chatbot_aidb',
 				'post_status' => 'any',
@@ -1526,38 +1606,102 @@ class Techno_Chatbot_Admin {
 				continue;
 			}
 
+			$post_title   = get_the_title( $pid ) ?: sprintf( __( 'Post #%d', 'techno-chatbot' ), $pid );
+			$permalink    = get_permalink( $pid );
 			$aidb_post_id = wp_insert_post( array(
-				'post_title'   => get_the_title( $pid ),
-				'post_type'    => 'techno_chatbot_aidb',
-				'post_status'  => 'publish',
+				'post_title'  => $post_title,
+				'post_type'   => 'techno_chatbot_aidb',
+				'post_status' => 'publish',
 			) );
 
 			if ( $aidb_post_id && ! is_wp_error( $aidb_post_id ) ) {
-				$permalink = get_permalink( $pid );
-				$relative_path = wp_parse_url( $permalink, PHP_URL_PATH );
+				$relative_path = $permalink ? wp_parse_url( $permalink, PHP_URL_PATH ) : '';
 				update_post_meta( $aidb_post_id, '_page_url', $relative_path );
 				update_post_meta( $aidb_post_id, '_ai_db_postID', $pid );
 				update_post_meta( $aidb_post_id, '_ai_db_type', get_post_type( $pid ) );
-				
+
 				$result = $this->process_knowledgebase_crawl( $aidb_post_id );
 				if ( is_wp_error( $result ) ) {
+					$error_code = $result->get_error_code();
+					$raw_error  = $result->get_error_message();
+
+					// Always remove the unindexed AIDB entry when crawling fails
 					wp_delete_post( $aidb_post_id, true );
-					wp_send_json_error( array( 'message' => __( 'Invalid Open AI License', 'techno-chatbot' ) ) );
+
+					error_log(
+						sprintf(
+							'Techno Chatbot Batch Crawl Error [Source Post ID: %d, URL: %s, Code: %s]: %s',
+							$pid,
+							$permalink ?: $relative_path,
+							$error_code,
+							$raw_error
+						)
+					);
+
+					if ( in_array( $error_code, $skippable_codes, true ) ) {
+						$batch_skipped[] = array(
+							'post_id' => $pid,
+							'title'   => $post_title,
+							'url'     => $permalink,
+							'reason'  => $raw_error,
+						);
+						continue;
+					}
+
+					$source_label = $permalink
+						? sprintf( '"%s" (%s)', $post_title, $permalink )
+						: sprintf( '"%s" (ID #%d)', $post_title, $pid );
+
+					wp_send_json_error( array(
+						'message'  => sprintf(
+							__( 'Error while crawling %s: %s', 'techno-chatbot' ),
+							$source_label,
+							$raw_error
+						),
+						'code'     => $error_code,
+						'post_id'  => $pid,
+						'page_url' => $permalink,
+					) );
 				}
 			}
 		}
 
 		$total_duplicates = $incoming_duplicates + $batch_duplicates;
-        $processed_count = min( $paged * $posts_per_page, $total_posts );
-        $percent = $total_posts > 0 ? min( round( ( $processed_count / $total_posts ) * 100 ), 100 ) : 100;
-        $has_more = $processed_count < $total_posts;
+		$processed_count  = min( $paged * $posts_per_page, $total_posts );
+		$percent          = $total_posts > 0 ? min( round( ( $processed_count / $total_posts ) * 100 ), 100 ) : 100;
+		$has_more         = $processed_count < $total_posts;
 
-        wp_send_json_success( array(
-            'percent'    => $percent,
-            'message'    => sprintf( __( 'Processed %d of %d posts... (%d duplicates skipped)', 'techno-chatbot' ), $processed_count, $total_posts, $total_duplicates ),
-            'has_more'   => $has_more,
-            'duplicates' => $total_duplicates,
-        ) );
+		$message = sprintf(
+			__( 'Processed %d of %d posts... (%d duplicates skipped)', 'techno-chatbot' ),
+			$processed_count,
+			$total_posts,
+			$total_duplicates
+		);
+
+		if ( ! empty( $batch_skipped ) ) {
+			$skipped_labels = array_map(
+				function ( $item ) {
+					return ! empty( $item['url'] )
+						? sprintf( '%s (%s)', $item['title'], $item['url'] )
+						: $item['title'];
+				},
+				$batch_skipped
+			);
+
+			$message .= ' ' . sprintf(
+				__( 'Skipped %d with no extractable content: %s.', 'techno-chatbot' ),
+				count( $batch_skipped ),
+				implode( ', ', $skipped_labels )
+			);
+		}
+
+		wp_send_json_success( array(
+			'percent'    => $percent,
+			'message'    => $message,
+			'has_more'   => $has_more,
+			'duplicates' => $total_duplicates,
+			'skipped'    => $batch_skipped,
+		) );
     }
 
 	/**
