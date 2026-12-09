@@ -637,7 +637,9 @@ class Techno_Chatbot_Public {
 		$recipients = techno_chatbot_get_admin_emails();
 		if ( ! empty( $recipients ) ) {
 			$subject = 'TD Chatbot: Assisting Visitor';
-			$body  = '<p>Hi!,</p><p>We\'re glad to let you know that your <strong>Techno Chatbot is currently assisting a website visitor</strong>.</p>';
+			$body = '<p>Hi!,</p>' .
+				'<p><strong>Techno Chatbot is actively assisting a visitor on your website.</strong></p>' .
+				'<p>Should the visitor need assistance beyond what Techno Chatbot can provide, you may be invited to take over the conversation and assist the visitor directly, as long as you are logged in to your Chatbot Dashboard. However, if you\'re unavailable to assist at the moment, Techno Chatbot will collect the visitor\'s contact information and preferred callback time so you can get back to them by phone or email.</p>';
 			$headers = [ 'Content-Type: text/html; charset=UTF-8' ];
 
 			wp_mail( $recipients, $subject, $body, $headers );
