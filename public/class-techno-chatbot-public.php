@@ -87,6 +87,16 @@ class Techno_Chatbot_Public {
     	$aitraining_enabled = $aitraining_plan['allowed'] === true;
 		$livechat_plan = techno_chatbot_feature('live_chat');
     	$livechat_enabled = $livechat_plan['allowed'] === true;
+
+		$parse_keywords = static function ( $raw ) {
+			if ( empty( $raw ) || ! is_string( $raw ) ) {
+				return array();
+			}
+			return array_values( array_filter( array_map( 'trim', explode( ',', $raw ) ), static function ( $item ) {
+				return $item !== '';
+			} ) );
+		};
+
 		$script_array = array(
 			'ajax_url' => admin_url('admin-ajax.php'),
 			'nonce' => wp_create_nonce('techno_chatbot_nonce'),
@@ -127,8 +137,10 @@ class Techno_Chatbot_Public {
 			'idleTimer' => Techno_Chatbot_Admin_Fields_Behaviors::get_value('techno_chatbot_idle_support'),
 			'timeToCall' => Techno_Chatbot_Admin_Fields_Behaviors::get_value('techno_chatbot_timetocall'),
 			'transferKeywords' => explode(',', get_option( 'techno_chatbot_transfer_trigger_keyword' )),
-			'greetingsIntent' =>  explode(',', Techno_Chatbot_Admin_Fields_General::get_value( 'techno_chatbot_greetings_intent' )),
+			'greetingsIntent' => $parse_keywords( Techno_Chatbot_Admin_Fields_General::get_value( 'techno_chatbot_greetings_intent' ) ),
 			'greetingsIntentAnswer' => Techno_Chatbot_Admin_Fields_Texts::get_value( 'techno_chatbot_greetings_intent_answer', $current_language ),
+			'genericHelpIntent' => $parse_keywords( Techno_Chatbot_Admin_Fields_General::get_value( 'techno_chatbot_generichelp_intent' ) ),
+			'genericHelpIntentAnswer' => Techno_Chatbot_Admin_Fields_Texts::get_value( 'techno_chatbot_generichelp_intent_answer', $current_language ),
 			'genericHelpIntent' =>  explode(',', Techno_Chatbot_Admin_Fields_General::get_value( 'techno_chatbot_generichelp_intent' )),
 			'genericHelpIntentAnswer' => Techno_Chatbot_Admin_Fields_Texts::get_value( 'techno_chatbot_generichelp_intent_answer', $current_language ),
 			'faq' => $this->get_faq_data()
