@@ -483,6 +483,48 @@ class TechnoChatbot {
         return text.replace(/<[^>]+>/g, '').replace(/[\0-\x1F]/g, '').replace(/\s+/g, ' ').trim().slice(0, 1000);
     }
 
+    isObviousQuestion(rawMessage = '', normalizedText = '') {
+        if (!rawMessage && !normalizedText) return false;
+
+        /* 1. Explicit question mark */
+        if (rawMessage.includes('?')) {
+            return true;
+        }
+
+        const words = normalizedText.split(/\s+/).filter(Boolean);
+        if (words.length === 0) return false;
+
+        /* 2. Common question / request starters & interrogatives */
+        const questionWords = new Set([
+            'who', 'what', 'where', 'when', 'why', 'how', 'which', 'whose', 'whom',
+            'can', 'could', 'would', 'will', 'shall', 'should',
+            'do', 'does', 'did', 'is', 'are', 'am', 'was', 'were',
+            'may', 'might', 'has', 'have', 'had'
+        ]);
+
+        if (questionWords.has(words[0])) {
+            return true;
+        }
+
+        /* Check if an interrogative or request phrase appears right after a greeting */
+        const greetingWords = new Set([
+            'hi', 'hello', 'hey', 'yo', 'hola', 'sup', 'good', 'morning', 'afternoon', 'evening',
+            'please', 'kindly', 'there'
+        ]);
+
+        const nonGreetingWords = words.filter(w => !greetingWords.has(w));
+        if (nonGreetingWords.some(w => questionWords.has(w))) {
+            return true;
+        }
+
+        /* 3. If there are 3+ non-greeting words, treat as a query rather than a pure greeting */
+        if (nonGreetingWords.length >= 3) {
+            return true;
+        }
+
+        return false;
+    }
+
     async transferLiveChat(name = '') {
         const isLive = this.config.liveChatEnabled && this.supportOnline;
 
@@ -965,20 +1007,22 @@ class TechnoChatbot {
             let answer = null;
             let tokens = null;
             const normalizedText = this.normalizeText(message);
+            const isQuestion = this.isObviousQuestion(message, normalizedText);
             const matchesKeyword = (keywords) => {
                 if (!Array.isArray(keywords)) return false;
                 return keywords.some(k => {
                     if (!k) return false;
                     const normalizedKeyword = this.normalizeText(k);
+                    if (!normalizedKeyword) return false;
                     const regex = new RegExp(`\\b${normalizedKeyword}\\b`, 'i');
                     return regex.test(normalizedText);
                 });
             };
 
-            if (this.botData?.greetingsIntent?.length > 0 && this.botData?.greetingsIntentAnswer && matchesKeyword(this.botData.greetingsIntent)) {
+            if (!isQuestion && this.botData?.greetingsIntent?.length > 0 && this.botData?.greetingsIntentAnswer && matchesKeyword(this.botData.greetingsIntent)) {
                 answer = this.botData.greetingsIntentAnswer;
                 this.resetFailCount();
-            } else if (this.botData?.genericHelpIntent?.length > 0 && this.botData?.genericHelpIntentAnswer && matchesKeyword(this.botData.genericHelpIntent)) {
+            } else if (!isQuestion && this.botData?.genericHelpIntent?.length > 0 && this.botData?.genericHelpIntentAnswer && matchesKeyword(this.botData.genericHelpIntent)) {
                 answer = this.botData.genericHelpIntentAnswer;
                 this.resetFailCount();
             }
